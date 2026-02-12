@@ -1,0 +1,58 @@
+{
+  "name": "codearchdoc",
+  "version": "1.0.0",
+  "description": "AI-powered automatic code documentation generator with C4 architecture model, class diagrams, and more.",
+  "type": "module",
+  "main": "dist/cli/index.js",
+  "bin": {
+    "codearchdoc": "dist/cli/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "documentation",
+    "architecture",
+    "c4-model",
+    "ai",
+    "cli",
+    "mermaid",
+    "claude",
+    "openai",
+    "deepseek"
+  ],
+  "author": "Gabriel Elias Marcelo",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GabrielEliasMarcelo/CodeArchDoc"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "commander": "^13.1.0",
+    "glob": "^11.0.1",
+    "inquirer": "^12.4.2",
+    "js-yaml": "^4.1.0",
+    "openai": "^4.85.4",
+    "ora": "^8.2.0"
+  },
+  "devDependencies": {
+    "@types/inquirer": "^9.0.7",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.13.4",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}

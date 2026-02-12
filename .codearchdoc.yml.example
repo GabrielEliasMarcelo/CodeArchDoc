@@ -1,0 +1,14 @@
+provider: claude
+apiKey: ${CODEARCHDOC_API_KEY}
+model: claude-sonnet-4-5-20250929
+diagramFormat: mermaid
+language: en-US
+outputDir: docs
+maxTokens: 100000
+timeout: 60000
+retries: 3
+maxFileSize: 500KB
+ignore:
+  - node_modules
+  - dist
+  - .git
