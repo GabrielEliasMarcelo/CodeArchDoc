@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AIProvider } from './provider.interface.js';
+import { estimateTokens, truncateToTokenLimit } from '../utils/token.utils.js';
 
 export class ClaudeProvider implements AIProvider {
   readonly name = 'claude';
@@ -8,6 +9,8 @@ export class ClaudeProvider implements AIProvider {
   private maxTokens: number;
   private timeout: number;
 
+  private static readonly MAX_INPUT_TOKENS = 180_000;
+
   constructor(apiKey: string, model: string, maxTokens: number, timeout: number) {
     this.client = new Anthropic({ apiKey });
     this.model = model;
@@ -15,14 +18,37 @@ export class ClaudeProvider implements AIProvider {
     this.timeout = timeout;
   }
 
+  getMaxInputTokens(): number {
+    return ClaudeProvider.MAX_INPUT_TOKENS;
+  }
+
   async analyze(prompt: string, context: string): Promise<string> {
+    const safetyMargin = 1000;
+
+    let finalPrompt = prompt;
+    const promptTokens = estimateTokens(prompt);
+    if (promptTokens > ClaudeProvider.MAX_INPUT_TOKENS - safetyMargin) {
+      finalPrompt = truncateToTokenLimit(prompt, ClaudeProvider.MAX_INPUT_TOKENS - safetyMargin);
+    }
+
+    const usedTokens = estimateTokens(finalPrompt);
+    const availableForContext = ClaudeProvider.MAX_INPUT_TOKENS - usedTokens - safetyMargin;
+
+    let fullPrompt: string;
+    if (context && availableForContext > 500) {
+      const truncatedContext = truncateToTokenLimit(context, availableForContext);
+      fullPrompt = `${finalPrompt}\n\n${truncatedContext}`;
+    } else {
+      fullPrompt = finalPrompt;
+    }
+
     const message = await this.client.messages.create({
       model: this.model,
       max_tokens: Math.min(this.maxTokens, 8192),
       messages: [
         {
           role: 'user',
-          content: `${prompt}\n\n${context}`,
+          content: fullPrompt,
         },
       ],
     });

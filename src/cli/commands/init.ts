@@ -7,8 +7,9 @@ import { startSpinner, succeedSpinner, failSpinner } from '../ui/spinner.js';
 
 const DEFAULT_MODELS: Record<string, string> = {
   claude: 'claude-sonnet-4-5-20250929',
-  openai: 'gpt-4o',
+  openai: 'gpt-4o-mini',
   deepseek: 'deepseek-chat',
+  gemini: 'gemini-2.5-flash',
 };
 
 export async function initCommand(options: { provider?: string }): Promise<void> {

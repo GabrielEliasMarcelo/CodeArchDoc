@@ -12,15 +12,18 @@
 
 ## What is CodeArchDoc?
 
-CodeArchDoc is an open-source CLI tool that analyzes any codebase and automatically generates comprehensive architectural documentation using AI. It supports multiple AI providers (Claude, OpenAI, DeepSeek) and produces detailed documentation with Mermaid diagrams.
+CodeArchDoc is an open-source CLI tool that analyzes any codebase and automatically generates comprehensive architectural documentation using AI. It supports multiple AI providers (Claude, OpenAI, DeepSeek, Gemini) and produces detailed documentation with Mermaid diagrams.
 
 ### What it generates
 
 - **C4 Model** (all 4 levels) — Context, Container, Component, and Code diagrams
 - **Class Diagrams** — entity relationships, inheritance, composition
-- **Architecture Overview** — detailed textual description with design decisions
-- **Module Documentation** — purpose, responsibilities, and public API for each module
+- **Module Overview** — purpose, responsibilities, and dependencies for all modules
 - **Technical Glossary** — key terms and concepts of the project
+
+### Performance
+
+CodeArchDoc is optimized for speed and cost. It uses only **5 API requests** regardless of project size — even for projects with 800+ files. Structural code analysis extracts only class/interface/function declarations, keeping token usage minimal.
 
 ## Quick Start
 
@@ -37,7 +40,7 @@ codearchdoc init
 ```
 
 The interactive wizard will ask you to:
-1. Select your AI provider (Claude, OpenAI, or DeepSeek)
+1. Select your AI provider (Claude, OpenAI, DeepSeek, or Gemini)
 2. Enter your API key
 3. Choose diagram format (Mermaid)
 4. Choose documentation language (en-US, pt-BR, or both)
@@ -76,7 +79,7 @@ codearchdoc generate --only modules
 CodeArchDoc uses a `.codearchdoc.yml` file in your project root:
 
 ```yaml
-provider: claude                    # claude | openai | deepseek
+provider: claude                    # claude | openai | deepseek | gemini
 apiKey: ${CODEARCHDOC_API_KEY}      # reads from environment variable
 model: claude-sonnet-4-5-20250929   # model to use
 diagramFormat: mermaid              # mermaid (plantuml coming soon)
@@ -114,6 +117,16 @@ codearchdoc generate --api-key=sk-your-key-here
 | **Claude** | claude-sonnet-4-5, claude-haiku-4-5 | [Get API key](https://console.anthropic.com/) |
 | **OpenAI** | gpt-4o, gpt-4o-mini | [Get API key](https://platform.openai.com/) |
 | **DeepSeek** | deepseek-chat, deepseek-reasoner | [Get API key](https://platform.deepseek.com/) |
+| **Gemini** | gemini-2.5-flash, gemini-2.5-pro, gemini-flash-latest | [Get API key](https://aistudio.google.com/app/apikey) |
+
+### Provider-Specific Notes
+
+**Gemini Models**: Available models include:
+- `gemini-2.5-flash` (default, fastest and latest)
+- `gemini-2.5-pro` (more capable)
+- `gemini-flash-latest` (auto-updated to latest flash model)
+- `gemini-pro-latest` (auto-updated to latest pro model)
+- See [all available models](https://ai.google.dev/gemini-api/docs/models)
 
 ## Output Structure
 
@@ -127,9 +140,8 @@ docs/
 ├── diagrams/
 │   └── class-diagram.md       # Class diagram
 ├── modules/
-│   └── ...                    # One file per detected module
+│   └── overview.md            # Module overview (all modules in one file)
 ├── glossary.md                # Technical glossary
-├── overview.md                # Architecture overview
 └── .codearchdoc-cache.json    # Internal cache (do not edit)
 ```
 
@@ -138,6 +150,43 @@ docs/
 CodeArchDoc is smart about regeneration. It caches SHA hashes of every analyzed file. On subsequent runs, it only sends changed files to the AI, saving time and API costs.
 
 Use `codearchdoc status` to see what's outdated without making any API calls.
+
+## Error Handling & Fallback
+
+CodeArchDoc implements robust error handling with automatic fallback:
+
+### Automatic Retry
+- Each step retries up to 3 times with exponential backoff
+- Smart categorization of errors (auth, rate limit, network, timeout)
+- Specific diagnostic messages for each error type
+
+### Graceful Degradation
+- **If a step fails**: Continues with the next step
+- **If some steps succeed**: Generates partial documentation
+- **If all steps fail**: Provides detailed error report
+
+### Error Report
+When errors occur, CodeArchDoc generates a detailed `error-report.md` with:
+- Summary of completed vs. failed steps
+- Categorized errors with specific solutions
+- Stack traces for debugging
+- Recovery commands to retry only failed steps
+
+Example output after partial failure:
+```
+⚠️  Generation completed with errors:
+   ✅ Completed: 3/4 (75%)
+   ❌ Failed: 1
+
+📄  Detailed error report saved to: docs/error-report.md
+```
+
+The error report includes actionable solutions like:
+```bash
+# Retry only failed steps
+npx codearchdoc generate --only c4
+npx codearchdoc generate --only classes
+```
 
 ## Git Hooks (Optional)
 
@@ -186,17 +235,22 @@ jobs:
 codearchdoc generate
         │
         ▼
-  1. Scan Codebase     → Reads file tree, applies ignores
+  1. Scan Codebase       → Reads file tree, applies ignores
         ▼
-  2. Diff Analysis     → Compares cache hashes with current state
+  2. Diff Analysis       → Compares cache hashes with current state
         ▼
-  3. Chunking          → Groups files into chunks (respects context window)
+  3. Structural Extract  → Extracts class/interface/function declarations (ultra-compact)
         ▼
-  4. AI Analysis       → Sends chunks to selected provider with specialized prompts
+  4. AI Analysis         → Sends 5 optimized requests to selected provider
+        │                    ├─ C4 Context + Container  (1 request)
+        │                    ├─ C4 Component + Code     (1 request)
+        │                    ├─ Class Diagram            (1 request)
+        │                    ├─ Module Overview           (1 request)
+        │                    └─ Glossary                  (1 request)
         ▼
-  5. Assembly          → Builds final .md files from AI responses
+  5. Assembly            → Builds final .md files from AI responses
         ▼
-  6. Cache Update      → Updates .codearchdoc-cache.json
+  6. Cache Update        → Updates .codearchdoc-cache.json
 ```
 
 ## Contributing

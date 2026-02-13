@@ -3,6 +3,7 @@ import type { AIProvider } from './provider.interface.js';
 import { ClaudeProvider } from './claude.provider.js';
 import { OpenAIProvider } from './openai.provider.js';
 import { DeepSeekProvider } from './deepseek.provider.js';
+import { GeminiProvider } from './gemini.provider.js';
 
 export function createProvider(config: Config): AIProvider {
   if (!config.apiKey) {
@@ -19,7 +20,9 @@ export function createProvider(config: Config): AIProvider {
       return new OpenAIProvider(config.apiKey, config.model, config.maxTokens, config.timeout);
     case 'deepseek':
       return new DeepSeekProvider(config.apiKey, config.model, config.maxTokens, config.timeout);
+    case 'gemini':
+      return new GeminiProvider(config.apiKey, config.model, config.maxTokens, config.timeout);
     default:
-      throw new Error(`Unknown provider: ${config.provider}. Use claude, openai, or deepseek.`);
+      throw new Error(`Unknown provider: ${config.provider}. Use claude, openai, deepseek, or gemini.`);
   }
 }

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import yaml from 'js-yaml';
 
 export interface Config {
-  provider: 'claude' | 'openai' | 'deepseek';
+  provider: 'claude' | 'openai' | 'deepseek' | 'gemini';
   apiKey: string;
   model: string;
   diagramFormat: 'mermaid';
@@ -43,8 +43,9 @@ const DEFAULT_CONFIG: Config = {
 
 const DEFAULT_MODELS: Record<string, string> = {
   claude: 'claude-sonnet-4-5-20250929',
-  openai: 'gpt-4o',
+  openai: 'gpt-4o-mini',
   deepseek: 'deepseek-chat',
+  gemini: 'gemini-2.5-flash',
 };
 
 function resolveEnvVars(value: string): string {
@@ -82,12 +83,17 @@ export async function loadConfig(
 
   const provider = (cliFlags.provider ?? fileConfig['provider'] ?? DEFAULT_CONFIG.provider) as Config['provider'];
 
-  const rawApiKey = cliFlags.apiKey
+  const rawApiKey = (
+    cliFlags.apiKey
     ?? (typeof fileConfig['apiKey'] === 'string' ? resolveEnvVars(fileConfig['apiKey']) : '')
-    ?? '';
+    ?? process.env.CODEARCHDOC_API_KEY
+    ?? ''
+  ).trim().replace(/\s+/g, ''); // Remove whitespace and newlines
 
+  // If provider is specified via CLI flag, use the default model for that provider
+  // unless a model is also explicitly specified via CLI flag
   const model = cliFlags.model
-    ?? (fileConfig['model'] as string | undefined)
+    ?? (cliFlags.provider ? DEFAULT_MODELS[provider] : (fileConfig['model'] as string | undefined))
     ?? DEFAULT_MODELS[provider]
     ?? DEFAULT_CONFIG.model;
 

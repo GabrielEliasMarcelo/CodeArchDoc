@@ -1,7 +1,7 @@
 import inquirer from 'inquirer';
 
 export interface InitAnswers {
-  provider: 'claude' | 'openai' | 'deepseek';
+  provider: 'claude' | 'openai' | 'deepseek' | 'gemini';
   apiKey: string;
   diagramFormat: 'mermaid';
   language: string;
@@ -14,9 +14,10 @@ export async function runInitWizard(): Promise<InitAnswers> {
       name: 'provider',
       message: 'Which AI provider do you want to use?',
       choices: [
-        { name: 'Claude (Anthropic)', value: 'claude' },
-        { name: 'OpenAI (GPT-4)', value: 'openai' },
-        { name: 'DeepSeek', value: 'deepseek' },
+        { name: 'Claude (Anthropic) - Best quality', value: 'claude' },
+        { name: 'Gemini (Google) - Great quality, large context', value: 'gemini' },
+        { name: 'OpenAI (GPT-4) - Good quality', value: 'openai' },
+        { name: 'DeepSeek - Cheapest option', value: 'deepseek' },
       ],
     },
     {

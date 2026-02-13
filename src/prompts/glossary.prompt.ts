@@ -1,13 +1,11 @@
 export function glossaryPrompt(codeContext: string, projectTree: string, language: string): string {
+  const codeSection = codeContext ? `\n## Source Code:\n${codeContext}\n` : '';
   return `You are a technical writer. Analyze this project and generate a technical glossary.
 Write all content in ${language}.
 
 ## Project Structure:
 ${projectTree}
-
-## Source Code:
-${codeContext}
-
+${codeSection}
 ## Instructions:
 1. Identify all domain-specific terms, acronyms, and technical concepts used in the project
 2. Define each term clearly and concisely
