@@ -59,4 +59,42 @@ export class DeepSeekProvider implements AIProvider {
 
     return response.choices[0]?.message?.content ?? '';
   }
+
+  async analyzeJson(prompt: string, context: string): Promise<string> {
+    const safetyMargin = 1000;
+
+    let finalPrompt = prompt;
+    const promptTokens = estimateTokens(prompt);
+    if (promptTokens > DeepSeekProvider.MAX_INPUT_TOKENS - safetyMargin) {
+      finalPrompt = truncateToTokenLimit(prompt, DeepSeekProvider.MAX_INPUT_TOKENS - safetyMargin);
+    }
+
+    const usedTokens = estimateTokens(finalPrompt);
+    const availableForContext = DeepSeekProvider.MAX_INPUT_TOKENS - usedTokens - safetyMargin;
+
+    let fullPrompt: string;
+    if (context && availableForContext > 500) {
+      const truncatedContext = truncateToTokenLimit(context, availableForContext);
+      fullPrompt = `${finalPrompt}\n\n${truncatedContext}`;
+    } else {
+      fullPrompt = finalPrompt;
+    }
+
+    const totalTokens = estimateTokens(fullPrompt);
+    console.log(`[DeepSeek] Sending ~${totalTokens.toLocaleString()} tokens (limit: ${DeepSeekProvider.MAX_INPUT_TOKENS.toLocaleString()})`);
+
+    const response = await this.client.chat.completions.create({
+      model: this.model,
+      max_tokens: Math.min(this.maxTokens, 8192),
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'user',
+          content: fullPrompt,
+        },
+      ],
+    });
+
+    return response.choices[0]?.message?.content ?? '';
+  }
 }

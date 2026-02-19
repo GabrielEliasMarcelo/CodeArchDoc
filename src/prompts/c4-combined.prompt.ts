@@ -1,4 +1,16 @@
-export function c4ContextContainerPrompt(projectTree: string, codeContext: string, language: string): string {
+import type { DiagramGenerator } from '../diagrams/diagram.interface.js';
+
+export function c4ContextContainerPrompt(
+  projectTree: string,
+  codeContext: string,
+  language: string,
+  diagramGenerator: DiagramGenerator,
+): string {
+  const contextSyntax = diagramGenerator.getSyntaxInstructions('c4-context');
+  const contextExample = diagramGenerator.getExampleTemplate('c4-context');
+  const containerSyntax = diagramGenerator.getSyntaxInstructions('c4-container');
+  const containerExample = diagramGenerator.getExampleTemplate('c4-container');
+
   return `You are a software architect. Analyze this project and generate BOTH a C4 Context Diagram AND a C4 Container Diagram.
 Write all descriptions in ${language}.
 
@@ -16,24 +28,21 @@ Generate TWO diagrams in a single response:
 2. Identify all external actors (users, external systems, APIs)
 3. Identify all relationships between actors and the system
 
+${contextSyntax}
+
 ### PART 2 — C4 Container Diagram
 1. Identify the main system boundary
 2. Identify all containers (applications, databases, file systems, etc.)
 3. Identify the technology stack of each container
 4. Map the relationships and data flows between containers
 
+${containerSyntax}
+
 ## Output format (follow this structure exactly):
 
 ---BEGIN_C4_CONTEXT---
 ### C4 Context Diagram
-\`\`\`mermaid
-C4Context
-  title System Context Diagram - [System Name]
-  Person(user, "User", "Description")
-  System(system, "System Name", "Description")
-  System_Ext(ext, "External System", "Description")
-  Rel(user, system, "Uses")
-\`\`\`
+${contextExample}
 
 ### Description
 [Detailed description of each element and relationship]
@@ -41,24 +50,23 @@ C4Context
 
 ---BEGIN_C4_CONTAINER---
 ### C4 Container Diagram
-\`\`\`mermaid
-C4Container
-  title Container Diagram - [System Name]
-  Person(user, "User", "Description")
-  System_Boundary(boundary, "System Name") {
-    Container(app, "Application", "Technology", "Description")
-    ContainerDb(db, "Database", "Technology", "Description")
-  }
-  Rel(user, app, "Uses", "HTTPS")
-  Rel(app, db, "Reads/Writes", "SQL")
-\`\`\`
+${containerExample}
 
 ### Description
 [Detailed description of each container, its purpose, and technology choices]
 ---END_C4_CONTAINER---`;
 }
 
-export function c4ComponentCodePrompt(codeContext: string, language: string): string {
+export function c4ComponentCodePrompt(
+  codeContext: string,
+  language: string,
+  diagramGenerator: DiagramGenerator,
+): string {
+  const componentSyntax = diagramGenerator.getSyntaxInstructions('c4-component');
+  const componentExample = diagramGenerator.getExampleTemplate('c4-component');
+  const codeSyntax = diagramGenerator.getSyntaxInstructions('c4-code');
+  const codeExample = diagramGenerator.getExampleTemplate('c4-code');
+
   return `You are a software architect. Analyze this source code and generate BOTH a C4 Component Diagram AND a C4 Code-level Diagram.
 Write all descriptions in ${language}.
 
@@ -73,24 +81,20 @@ Generate TWO diagrams in a single response:
 2. Identify all major components (classes, modules, services)
 3. Map dependencies and relationships between components
 
+${componentSyntax}
+
 ### PART 2 — C4 Code Diagram
 1. Identify the most important classes, interfaces, and their relationships
 2. Show inheritance, composition, and dependency relationships
 3. Include key methods and properties
 
+${codeSyntax}
+
 ## Output format (follow this structure exactly):
 
 ---BEGIN_C4_COMPONENT---
 ### C4 Component Diagram
-\`\`\`mermaid
-C4Component
-  title Component Diagram - [Container Name]
-  Container_Boundary(boundary, "Container Name") {
-    Component(comp1, "Component Name", "Technology", "Description")
-    Component(comp2, "Component Name", "Technology", "Description")
-  }
-  Rel(comp1, comp2, "Uses")
-\`\`\`
+${componentExample}
 
 ### Components
 [Detailed description of each component and its responsibilities]
@@ -98,15 +102,7 @@ C4Component
 
 ---BEGIN_C4_CODE---
 ### C4 Code Diagram
-\`\`\`mermaid
-classDiagram
-  class ClassName {
-    +property: type
-    +method(): returnType
-  }
-  ClassName1 --|> ClassName2 : inherits
-  ClassName1 --> ClassName3 : uses
-\`\`\`
+${codeExample}
 
 ### Design Decisions
 [Detailed description of patterns, design decisions, and code-level architecture]

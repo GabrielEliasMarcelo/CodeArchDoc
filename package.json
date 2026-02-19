@@ -1,6 +1,6 @@
 {
   "name": "codearchdoc",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "AI-powered automatic code documentation generator with C4 architecture model, class diagrams, and more.",
   "type": "module",
   "main": "dist/cli/index.js",

@@ -21,7 +21,7 @@ export async function configCommand(action: string, args: string[]): Promise<voi
   const configPath = join(projectRoot, '.codearchdoc.yml');
 
   if (!existsSync(configPath)) {
-    console.log('❌  No .codearchdoc.yml found. Run "codearchdoc init" first.');
+    console.log('[ERROR] No .codearchdoc.yml found. Run "codearchdoc init" first.');
     return;
   }
 
@@ -39,5 +39,5 @@ export async function configCommand(action: string, args: string[]): Promise<voi
   const yamlContent = yaml.dump(config, { lineWidth: -1 });
   await writeFile(configPath, yamlContent, 'utf-8');
 
-  console.log(`✅  Set ${key} = ${value}`);
+  console.log(`[OK] Set ${key} = ${value}`);
 }

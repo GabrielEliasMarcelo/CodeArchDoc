@@ -58,4 +58,42 @@ export class OpenAIProvider implements AIProvider {
 
     return response.choices[0]?.message?.content ?? '';
   }
+
+  async analyzeJson(prompt: string, context: string): Promise<string> {
+    const safetyMargin = 2000;
+
+    let finalPrompt = prompt;
+    const promptTokens = estimateTokens(prompt);
+    if (promptTokens > OpenAIProvider.MAX_INPUT_TOKENS - safetyMargin) {
+      finalPrompt = truncateToTokenLimit(prompt, OpenAIProvider.MAX_INPUT_TOKENS - safetyMargin);
+    }
+
+    const usedTokens = estimateTokens(finalPrompt);
+    const availableForContext = OpenAIProvider.MAX_INPUT_TOKENS - usedTokens - safetyMargin;
+
+    let fullPrompt: string;
+    if (context && availableForContext > 500) {
+      const truncatedContext = truncateToTokenLimit(context, availableForContext);
+      fullPrompt = `${finalPrompt}\n\n${truncatedContext}`;
+    } else {
+      fullPrompt = finalPrompt;
+    }
+
+    const totalTokens = estimateTokens(fullPrompt);
+    console.log(`[OpenAI] Sending ~${totalTokens.toLocaleString()} tokens (limit: ${OpenAIProvider.MAX_INPUT_TOKENS.toLocaleString()})`);
+
+    const response = await this.client.chat.completions.create({
+      model: this.model,
+      max_tokens: Math.min(this.maxTokens, 8192),
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'user',
+          content: fullPrompt,
+        },
+      ],
+    });
+
+    return response.choices[0]?.message?.content ?? '';
+  }
 }

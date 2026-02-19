@@ -1,4 +1,9 @@
-export function classDiagramInstructions(language: string): string {
+import type { DiagramGenerator } from '../diagrams/diagram.interface.js';
+
+export function classDiagramInstructions(language: string, diagramGenerator: DiagramGenerator): string {
+  const classSyntax = diagramGenerator.getSyntaxInstructions('class');
+  const classExample = diagramGenerator.getExampleTemplate('class');
+
   return `You are a software architect. Analyze the source code provided and generate a comprehensive class diagram.
 Write all descriptions in ${language}.
 
@@ -7,36 +12,28 @@ Write all descriptions in ${language}.
 2. Map inheritance (extends), implementation (implements), and composition relationships
 3. Include key properties and methods with visibility modifiers
 4. Group related classes together
-5. Generate a Mermaid class diagram
+5. Generate a class diagram using the format specified below
 6. Below the diagram, describe key relationships and patterns
+
+${classSyntax}
 
 ## Output format:
 ### Class Diagram
-\`\`\`mermaid
-classDiagram
-  class ClassName {
-    -privateField: type
-    +publicField: type
-    #protectedMethod(): returnType
-    +publicMethod(): returnType
-  }
-  class InterfaceName {
-    <<interface>>
-    +method(): returnType
-  }
-  ClassName ..|> InterfaceName : implements
-  ClassName1 --|> ClassName2 : extends
-  ClassName1 *-- ClassName3 : composition
-  ClassName1 o-- ClassName4 : aggregation
-\`\`\`
+${classExample}
 
 ### Relationships
 [Detailed description of class relationships, design patterns, and entity roles]`;
 }
 
-export function classDiagramMergePrompt(partialDiagrams: string[], language: string): string {
+export function classDiagramMergePrompt(
+  partialDiagrams: string[],
+  language: string,
+  diagramGenerator: DiagramGenerator,
+): string {
+  const classSyntax = diagramGenerator.getSyntaxInstructions('class');
+
   return `You are a software architect. You have partial class diagram analyses from different parts of a codebase.
-Merge them into a single comprehensive class diagram in Mermaid format.
+Merge them into a single comprehensive class diagram.
 Write all descriptions in ${language}.
 
 ## Partial Analyses:
@@ -46,20 +43,23 @@ ${partialDiagrams.map((d, i) => `### Part ${i + 1}\n${d}`).join('\n\n')}
 1. Merge all classes, interfaces, types, and enums into one unified diagram
 2. Deduplicate any repeated entities
 3. Preserve all relationships (inheritance, composition, aggregation)
-4. Generate one cohesive Mermaid class diagram
+4. Generate one cohesive class diagram
+
+${classSyntax}
 
 ## Output format:
 ### Class Diagram
-\`\`\`mermaid
-classDiagram
-  [merged diagram here]
-\`\`\`
+[merged diagram here]
 
 ### Relationships
 [Unified description of class relationships, design patterns, and entity roles]`;
 }
 
 /** @deprecated Use classDiagramInstructions + context separation instead */
-export function classDiagramPrompt(codeContext: string, language: string): string {
-  return `${classDiagramInstructions(language)}\n\n## Source Code:\n${codeContext}`;
+export function classDiagramPrompt(
+  codeContext: string,
+  language: string,
+  diagramGenerator: DiagramGenerator,
+): string {
+  return `${classDiagramInstructions(language, diagramGenerator)}\n\n## Source Code:\n${codeContext}`;
 }

@@ -17,11 +17,11 @@ export async function initCommand(options: { provider?: string }): Promise<void>
   const configPath = join(projectRoot, '.codearchdoc.yml');
 
   if (existsSync(configPath)) {
-    console.log('⚠  .codearchdoc.yml already exists. Use "codearchdoc config set" to update settings.');
+    console.log('[WARN] .codearchdoc.yml already exists. Use "codearchdoc config set" to update settings.');
     return;
   }
 
-  console.log('\n🏗  CodeArchDoc Setup Wizard\n');
+  console.log('\nCodeArchDoc Setup Wizard\n');
 
   const answers = await runInitWizard();
 
@@ -52,11 +52,11 @@ export async function initCommand(options: { provider?: string }): Promise<void>
       await writeFileAsync(envPath, `CODEARCHDOC_API_KEY=${answers.apiKey}\n`, 'utf-8');
       succeedSpinner('.env created with API key');
     } else {
-      console.log('\n📝  Add this to your .env file:');
+      console.log('\nAdd this to your .env file:');
       console.log(`   CODEARCHDOC_API_KEY=${answers.apiKey}`);
     }
 
-    console.log('\n✅  Setup complete! Run "codearchdoc generate" to generate documentation.\n');
+    console.log('\n[OK] Setup complete! Run "codearchdoc generate" to generate documentation.\n');
   } catch (error) {
     failSpinner('Failed to create configuration');
     throw error;

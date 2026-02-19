@@ -7,7 +7,7 @@ export interface Config {
   provider: 'claude' | 'openai' | 'deepseek' | 'gemini';
   apiKey: string;
   model: string;
-  diagramFormat: 'mermaid';
+  diagramFormat: 'mermaid' | 'plantuml' | 'drawio';
   language: string;
   outputDir: string;
   maxTokens: number;
@@ -25,6 +25,7 @@ export interface CLIFlags {
   full?: boolean;
   only?: string;
   silent?: boolean;
+  format?: string;
 }
 
 const DEFAULT_CONFIG: Config = {
@@ -101,7 +102,10 @@ export async function loadConfig(
     provider,
     apiKey: rawApiKey,
     model,
-    diagramFormat: (fileConfig['diagramFormat'] as Config['diagramFormat']) ?? DEFAULT_CONFIG.diagramFormat,
+    diagramFormat:
+      (cliFlags.format as Config['diagramFormat']) ??
+      (fileConfig['diagramFormat'] as Config['diagramFormat']) ??
+      DEFAULT_CONFIG.diagramFormat,
     language: (fileConfig['language'] as string) ?? DEFAULT_CONFIG.language,
     outputDir: cliFlags.outputDir ?? (fileConfig['outputDir'] as string) ?? DEFAULT_CONFIG.outputDir,
     maxTokens: (fileConfig['maxTokens'] as number) ?? DEFAULT_CONFIG.maxTokens,
@@ -110,6 +114,14 @@ export async function loadConfig(
     maxFileSize: parseFileSize((fileConfig['maxFileSize'] as string | number) ?? DEFAULT_CONFIG.maxFileSize),
     ignore: (fileConfig['ignore'] as string[]) ?? DEFAULT_CONFIG.ignore,
   };
+
+  // Validate diagram format
+  const validFormats: Config['diagramFormat'][] = ['mermaid', 'plantuml', 'drawio'];
+  if (!validFormats.includes(config.diagramFormat)) {
+    throw new Error(
+      `Invalid diagram format: ${config.diagramFormat}. Use mermaid, plantuml, or drawio.`,
+    );
+  }
 
   return config;
 }

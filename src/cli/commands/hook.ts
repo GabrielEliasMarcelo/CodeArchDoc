@@ -9,12 +9,12 @@ const HOOK_CONTENT = `#!/bin/sh
 if command -v codearchdoc >/dev/null 2>&1; then
   codearchdoc generate --silent 2>/dev/null
   if [ $? -ne 0 ]; then
-    echo "⚠  CodeArchDoc: documentation generation failed (non-blocking)"
+    echo "WARNING: CodeArchDoc: documentation generation failed (non-blocking)"
   else
     git add docs/ 2>/dev/null
   fi
 else
-  echo "⚠  CodeArchDoc: command not found, skipping doc generation"
+  echo "WARNING: CodeArchDoc: command not found, skipping doc generation"
 fi
 `;
 
@@ -25,7 +25,7 @@ export async function hookCommand(action: string): Promise<void> {
 
   if (action === 'install') {
     if (!existsSync(join(projectRoot, '.git'))) {
-      console.log('❌  Not a git repository. Run "git init" first.');
+      console.log('[ERROR] Not a git repository. Run "git init" first.');
       return;
     }
 
@@ -33,14 +33,14 @@ export async function hookCommand(action: string): Promise<void> {
     await writeFile(hookPath, HOOK_CONTENT, 'utf-8');
     await chmod(hookPath, 0o755);
 
-    console.log('✅  Pre-commit hook installed.');
+    console.log('[OK] Pre-commit hook installed.');
     console.log('   Documentation will be auto-generated before each commit.');
   } else if (action === 'uninstall') {
     if (existsSync(hookPath)) {
       await unlink(hookPath);
-      console.log('✅  Pre-commit hook removed.');
+      console.log('[OK] Pre-commit hook removed.');
     } else {
-      console.log('ℹ  No pre-commit hook found.');
+      console.log('[INFO] No pre-commit hook found.');
     }
   } else {
     console.log('Usage: codearchdoc hook <install|uninstall>');

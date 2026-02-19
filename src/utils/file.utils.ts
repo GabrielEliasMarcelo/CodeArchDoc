@@ -25,7 +25,13 @@ export async function buildFileTree(
   const entries: FileEntry[] = [];
 
   async function walk(dir: string): Promise<void> {
-    const items = await readdir(dir, { withFileTypes: true });
+    let items;
+    try {
+      items = await readdir(dir, { withFileTypes: true });
+    } catch {
+      // Directory may have been removed or be a broken symlink — skip it
+      return;
+    }
 
     for (const item of items) {
       const fullPath = join(dir, item.name);

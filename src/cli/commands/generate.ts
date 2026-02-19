@@ -7,12 +7,15 @@ import { chunkFiles, type Chunk } from '../../core/chunker.js';
 import { assembleDocument, writeDocSection, writeDocFile } from '../../core/assembler.js';
 import { createProvider } from '../../providers/provider.factory.js';
 import type { AIProvider } from '../../providers/provider.interface.js';
+import { createDiagramGenerator } from '../../diagrams/diagram.factory.js';
+import type { DiagramGenerator } from '../../diagrams/diagram.interface.js';
 import { formatFileTree } from '../../utils/file.utils.js';
 import { buildCompactContext } from '../../utils/token.utils.js';
 import { startSpinner, succeedSpinner, failSpinner } from '../ui/spinner.js';
 
 import { c4ContextContainerPrompt, c4ComponentCodePrompt } from '../../prompts/c4-combined.prompt.js';
 import { classDiagramInstructions } from '../../prompts/class-diagram.prompt.js';
+import { blockDiagramPrompt } from '../../prompts/block-diagram.prompt.js';
 import { moduleOverviewPrompt } from '../../prompts/module.prompt.js';
 import { glossaryPrompt } from '../../prompts/glossary.prompt.js';
 import type { FileEntry } from '../../utils/file.utils.js';
@@ -55,7 +58,7 @@ export async function generateCommand(options: GenerateOptions): Promise<void> {
   if (!silent) succeedSpinner(`Scanned ${scanResult.files.length} files`);
 
   if (scanResult.files.length === 0) {
-    log('\n⚠  No files found. Check your ignore patterns in .codearchdoc.yml');
+    log('\n[WARN] No files found. Check your ignore patterns in .codearchdoc.yml');
     return;
   }
 
@@ -63,7 +66,7 @@ export async function generateCommand(options: GenerateOptions): Promise<void> {
   let filesToProcess: FileEntry[];
   if (options.full) {
     filesToProcess = scanResult.files;
-    log('📋  Full regeneration mode — processing all files');
+    log('Full regeneration mode — processing all files');
   } else {
     if (!silent) startSpinner('Analyzing changes...');
     const cache = await readCache(outputDir);
@@ -74,14 +77,16 @@ export async function generateCommand(options: GenerateOptions): Promise<void> {
     );
 
     if (filesToProcess.length === 0) {
-      log('\n✅  Documentation is up to date. Use --full to force regeneration.');
+      log('\n[OK] Documentation is up to date. Use --full to force regeneration.');
       return;
     }
   }
 
-  // Step 3: Create provider
+  // Step 3: Create provider and diagram generator
   const provider = createProvider(config);
-  log(`\n🤖  Using ${config.provider} (${config.model})`);
+  const diagramGenerator = createDiagramGenerator(config.diagramFormat);
+  log(`\nUsing ${config.provider} (${config.model})`);
+  log(`Diagram format: ${config.diagramFormat}`);
 
   // Step 4: Chunk
   if (!silent) startSpinner('Preparing chunks...');
@@ -115,12 +120,17 @@ export async function generateCommand(options: GenerateOptions): Promise<void> {
     {
       name: 'C4 Diagrams',
       condition: generateAll || only === 'c4',
-      fn: () => generateC4Docs(provider, projectTree, lightweightContext, outputDir, config.language, silent),
+      fn: () => generateC4Docs(provider, diagramGenerator, projectTree, lightweightContext, outputDir, config.language, silent),
     },
     {
       name: 'Class Diagram',
       condition: generateAll || only === 'classes',
-      fn: () => generateClassDiagram(provider, lightweightContext, outputDir, config.language, silent),
+      fn: () => generateClassDiagram(provider, diagramGenerator, lightweightContext, outputDir, config.language, silent),
+    },
+    {
+      name: 'Block Diagram',
+      condition: generateAll || only === 'blocks',
+      fn: () => generateBlockDiagram(provider, diagramGenerator, projectTree, lightweightContext, outputDir, config.language, silent),
     },
     {
       name: 'Module Documentation',
@@ -158,17 +168,17 @@ export async function generateCommand(options: GenerateOptions): Promise<void> {
 
       // Log individual error but continue
       if (!silent) {
-        console.error(`\n⚠️  ${task.name} failed: ${stepError.error}`);
+        console.error(`\n[WARN] ${task.name} failed: ${stepError.error}`);
         if (error instanceof Error) {
           if (error.message.includes('401') || error.message.includes('auth')) {
-            console.error('   💡 Check your API key. Set CODEARCHDOC_API_KEY or use --api-key flag.');
+            console.error('   Check your API key. Set CODEARCHDOC_API_KEY or use --api-key flag.');
           } else if (error.message.includes('429')) {
-            console.error('   💡 Rate limit exceeded. Try again in a few moments.');
+            console.error('   Rate limit exceeded. Try again in a few moments.');
           } else if (error.message.includes('timeout') || error.message.includes('ETIMEDOUT')) {
-            console.error('   💡 Request timed out. The model might be overloaded.');
+            console.error('   Request timed out. The model might be overloaded.');
           }
         }
-        console.log(`   ⏭️  Continuing with next step...\n`);
+        console.log(`   Continuing with next step...\n`);
       }
     }
   }
@@ -182,10 +192,10 @@ export async function generateCommand(options: GenerateOptions): Promise<void> {
 
     if (!silent) {
       const successRate = ((report.completedSteps.length / report.totalSteps) * 100).toFixed(0);
-      console.log(`\n⚠️  Generation completed with errors:`);
-      console.log(`   ✅ Completed: ${report.completedSteps.length}/${report.totalSteps} (${successRate}%)`);
-      console.log(`   ❌ Failed: ${report.failedSteps.length}`);
-      console.log(`\n📄  Detailed error report saved to: ${config.outputDir}/error-report.md`);
+      console.log(`\n[WARN] Generation completed with errors:`);
+      console.log(`   Completed: ${report.completedSteps.length}/${report.totalSteps} (${successRate}%)`);
+      console.log(`   Failed: ${report.failedSteps.length}`);
+      console.log(`\n   Detailed error report saved to: ${config.outputDir}/error-report.md`);
     }
 
     // If ALL steps failed, throw error
@@ -205,7 +215,7 @@ export async function generateCommand(options: GenerateOptions): Promise<void> {
   await writeCache(outputDir, newCache);
   if (!silent) succeedSpinner('Cache updated');
 
-  log(`\n✅  Documentation generated in ${config.outputDir}/`);
+  log(`\n[OK] Documentation generated in ${config.outputDir}/`);
 }
 
 function buildLightweightContext(chunks: Chunk[], maxTokens?: number): string {
@@ -260,27 +270,27 @@ async function analyzeWithRetry(
           : Math.pow(2, attempt + 1) * 1000;
 
         const stepInfo = stepName ? ` [${stepName}]` : '';
-        console.log(`\n⚠️  Attempt ${attempt + 1}/${retries} failed${stepInfo}`);
+        console.log(`\n[WARN] Attempt ${attempt + 1}/${retries} failed${stepInfo}`);
         console.log(`   Error: ${lastError.message}`);
-        console.log(`   ⏳ Retrying in ${delay / 1000}s...\n`);
+        console.log(`   Retrying in ${delay / 1000}s...\n`);
         await new Promise((resolve) => setTimeout(resolve, delay));
       } else {
         // Final attempt failed - provide diagnostic info
-        console.log(`\n❌ All ${retries} attempts failed${stepName ? ` for ${stepName}` : ''}`);
+        console.log(`\n[ERROR] All ${retries} attempts failed${stepName ? ` for ${stepName}` : ''}`);
 
         if (isNetworkError) {
-          console.log(`\n💡 Network error detected. Possible causes:`);
+          console.log(`\nNetwork error detected. Possible causes:`);
           console.log(`   - Corporate firewall/proxy blocking API access`);
           console.log(`   - VPN interference`);
           console.log(`   - Request payload too large for network`);
           console.log(`   - Provider API experiencing connectivity issues`);
         } else if (isRateLimitError) {
-          console.log(`\n💡 Rate limit exceeded. Try:`);
+          console.log(`\nRate limit exceeded. Try:`);
           console.log(`   - Wait a few minutes before retrying`);
           console.log(`   - Use --only flag to process fewer sections`);
           console.log(`   - Consider switching to a different provider`);
         } else if (isTimeoutError) {
-          console.log(`\n💡 Request timed out. Try:`);
+          console.log(`\nRequest timed out. Try:`);
           console.log(`   - Reduce codebase size with .codearchdoc-ignore`);
           console.log(`   - Process in smaller batches`);
           console.log(`   - The provider might be experiencing high load`);
@@ -294,6 +304,7 @@ async function analyzeWithRetry(
 
 async function generateC4Docs(
   provider: AIProvider,
+  diagramGenerator: DiagramGenerator,
   projectTree: string,
   codeContext: string,
   outputDir: string,
@@ -302,12 +313,13 @@ async function generateC4Docs(
 ): Promise<void> {
   const errors: string[] = [];
   let successCount = 0;
+  const ext = diagramGenerator.fileExtension;
 
   // Combined request 1: Context + Container (2 diagrams in 1 API call)
   try {
     if (!silent) startSpinner('Generating C4 Context + Container (1/2)...');
 
-    const prompt = c4ContextContainerPrompt(projectTree, codeContext, language);
+    const prompt = c4ContextContainerPrompt(projectTree, codeContext, language, diagramGenerator);
     const response = await analyzeWithRetry(provider, prompt, '', 3, 'C4 Context+Container');
 
     // Split the combined response into individual documents
@@ -316,18 +328,18 @@ async function generateC4Docs(
 
     if (contextMatch?.[1]) {
       const doc = assembleDocument('C4 Context', contextMatch[1].trim());
-      await writeDocSection(outputDir, 'architecture', { ...doc, filename: 'c4-context.md' });
+      await writeDocSection(outputDir, 'architecture', { ...doc, filename: `c4-context${ext}` });
       successCount++;
     } else {
       // Fallback: save the whole response as context
       const doc = assembleDocument('C4 Context', response);
-      await writeDocSection(outputDir, 'architecture', { ...doc, filename: 'c4-context.md' });
+      await writeDocSection(outputDir, 'architecture', { ...doc, filename: `c4-context${ext}` });
       successCount++;
     }
 
     if (containerMatch?.[1]) {
       const doc = assembleDocument('C4 Container', containerMatch[1].trim());
-      await writeDocSection(outputDir, 'architecture', { ...doc, filename: 'c4-container.md' });
+      await writeDocSection(outputDir, 'architecture', { ...doc, filename: `c4-container${ext}` });
       successCount++;
     }
 
@@ -337,7 +349,7 @@ async function generateC4Docs(
     errors.push(`C4 Context+Container: ${errorMsg}`);
     if (!silent) {
       failSpinner('C4 Context + Container failed');
-      console.log(`   ⏭️  Continuing with next C4 level...\n`);
+      console.log(`   Continuing with next C4 level...\n`);
     }
   }
 
@@ -345,7 +357,7 @@ async function generateC4Docs(
   try {
     if (!silent) startSpinner('Generating C4 Component + Code (2/2)...');
 
-    const prompt = c4ComponentCodePrompt(codeContext, language);
+    const prompt = c4ComponentCodePrompt(codeContext, language, diagramGenerator);
     const response = await analyzeWithRetry(provider, prompt, '', 3, 'C4 Component+Code');
 
     const componentMatch = response.match(/---BEGIN_C4_COMPONENT---([\s\S]*?)---END_C4_COMPONENT---/);
@@ -353,17 +365,17 @@ async function generateC4Docs(
 
     if (componentMatch?.[1]) {
       const doc = assembleDocument('C4 Component', componentMatch[1].trim());
-      await writeDocSection(outputDir, 'architecture', { ...doc, filename: 'c4-component.md' });
+      await writeDocSection(outputDir, 'architecture', { ...doc, filename: `c4-component${ext}` });
       successCount++;
     } else {
       const doc = assembleDocument('C4 Component', response);
-      await writeDocSection(outputDir, 'architecture', { ...doc, filename: 'c4-component.md' });
+      await writeDocSection(outputDir, 'architecture', { ...doc, filename: `c4-component${ext}` });
       successCount++;
     }
 
     if (codeMatch?.[1]) {
       const doc = assembleDocument('C4 Code', codeMatch[1].trim());
-      await writeDocSection(outputDir, 'architecture', { ...doc, filename: 'c4-code.md' });
+      await writeDocSection(outputDir, 'architecture', { ...doc, filename: `c4-code${ext}` });
       successCount++;
     }
 
@@ -373,19 +385,20 @@ async function generateC4Docs(
     errors.push(`C4 Component+Code: ${errorMsg}`);
     if (!silent) {
       failSpinner('C4 Component + Code failed');
-      console.log(`   ⏭️  Continuing...\n`);
+      console.log(`   Continuing...\n`);
     }
   }
 
   if (successCount === 0) {
     throw new Error(`All C4 diagram generation failed:\n${errors.join('\n')}`);
   } else if (errors.length > 0) {
-    console.log(`⚠️  Some C4 diagrams failed, but ${successCount} succeeded`);
+    console.log(`[WARN] Some C4 diagrams failed, but ${successCount} succeeded`);
   }
 }
 
 async function generateClassDiagram(
   provider: AIProvider,
+  diagramGenerator: DiagramGenerator,
   codeContext: string,
   outputDir: string,
   language: string,
@@ -393,12 +406,32 @@ async function generateClassDiagram(
 ): Promise<void> {
   if (!silent) startSpinner('Generating class diagram...');
 
+  const ext = diagramGenerator.fileExtension;
   // Single request: use the already-budgeted lightweight context
-  const instructions = classDiagramInstructions(language);
+  const instructions = classDiagramInstructions(language, diagramGenerator);
   const response = await analyzeWithRetry(provider, instructions, `## Source Code:\n${codeContext}`, 3, 'Class Diagram');
-  await writeDocFile(outputDir, 'diagrams/class-diagram.md', 'Class Diagram', response);
+  await writeDocFile(outputDir, `diagrams/class-diagram${ext}`, 'Class Diagram', response);
 
   if (!silent) succeedSpinner('Class diagram generated');
+}
+
+async function generateBlockDiagram(
+  provider: AIProvider,
+  diagramGenerator: DiagramGenerator,
+  projectTree: string,
+  codeContext: string,
+  outputDir: string,
+  language: string,
+  silent: boolean,
+): Promise<void> {
+  if (!silent) startSpinner('Generating block diagram...');
+
+  const ext = diagramGenerator.fileExtension;
+  const prompt = blockDiagramPrompt(projectTree, codeContext, language, diagramGenerator);
+  const response = await analyzeWithRetry(provider, prompt, '', 3, 'Block Diagram');
+  await writeDocFile(outputDir, `diagrams/block-diagram${ext}`, 'Block Diagram', response);
+
+  if (!silent) succeedSpinner('Block diagram generated');
 }
 
 async function generateModuleDocs(
@@ -446,7 +479,7 @@ function categorizeError(error: string): {
   if (errorLower.includes('401') || errorLower.includes('403') || errorLower.includes('auth') || errorLower.includes('unauthorized')) {
     return {
       category: 'Authentication Error',
-      icon: '🔐',
+      icon: '[AUTH]',
       solutions: [
         'Verify your API key is correctly set in environment variables',
         'Check if the API key has the necessary permissions',
@@ -460,7 +493,7 @@ function categorizeError(error: string): {
   if (errorLower.includes('429') || errorLower.includes('rate limit') || errorLower.includes('quota')) {
     return {
       category: 'Rate Limit Error',
-      icon: '⏱️',
+      icon: '[RATE]',
       solutions: [
         'Wait a few minutes before retrying',
         'Consider using a different provider with higher rate limits',
@@ -474,7 +507,7 @@ function categorizeError(error: string): {
   if (errorLower.includes('timeout') || errorLower.includes('etimedout') || errorLower.includes('timed out')) {
     return {
       category: 'Timeout Error',
-      icon: '⏳',
+      icon: '[TIMEOUT]',
       solutions: [
         'The model might be overloaded, try again later',
         'Reduce the size of your codebase using .codearchdoc-ignore',
@@ -488,7 +521,7 @@ function categorizeError(error: string): {
   if (errorLower.includes('econnreset') || errorLower.includes('econnrefused') || errorLower.includes('network') || errorLower.includes('connection')) {
     return {
       category: 'Network/Connection Error',
-      icon: '🌐',
+      icon: '[NET]',
       solutions: [
         'Check your internet connection',
         'Verify if a firewall/proxy is blocking API access',
@@ -503,7 +536,7 @@ function categorizeError(error: string): {
   if (errorLower.includes('token') || errorLower.includes('context') || errorLower.includes('too large') || errorLower.includes('payload')) {
     return {
       category: 'Context/Token Limit Error',
-      icon: '📏',
+      icon: '[LIMIT]',
       solutions: [
         'Reduce the number of files being processed',
         'Add more patterns to .codearchdoc-ignore',
@@ -517,7 +550,7 @@ function categorizeError(error: string): {
   if (errorLower.includes('500') || errorLower.includes('502') || errorLower.includes('503') || errorLower.includes('504')) {
     return {
       category: 'Provider API Error',
-      icon: '🔧',
+      icon: '[API]',
       solutions: [
         'The provider API is experiencing issues',
         'Check the provider\'s status page',
@@ -530,7 +563,7 @@ function categorizeError(error: string): {
 
   return {
     category: 'Unknown Error',
-    icon: '❓',
+    icon: '[?]',
     solutions: [
       'Check the full error message above for specific details',
       'Verify your configuration in .codearchdoc.yml',
@@ -553,28 +586,28 @@ async function generateErrorReport(report: GenerationReport, outputDir: string):
   content += `**End Time:** ${new Date(report.endTime).toLocaleString()}\n\n`;
   content += `---\n\n`;
 
-  content += `## 📊 Summary\n\n`;
+  content += `## Summary\n\n`;
   const successRate = ((report.completedSteps.length / report.totalSteps) * 100).toFixed(0);
   const failureRate = ((report.failedSteps.length / report.totalSteps) * 100).toFixed(0);
 
   content += `| Metric | Value |\n`;
   content += `|--------|-------|\n`;
-  content += `| Status | ${report.success ? '✅ Success' : '⚠️ Partial Failure'} |\n`;
+  content += `| Status | ${report.success ? 'Success' : 'Partial Failure'} |\n`;
   content += `| Total Steps | ${report.totalSteps} |\n`;
   content += `| Completed | ${report.completedSteps.length} (${successRate}%) |\n`;
   content += `| Failed | ${report.failedSteps.length} (${failureRate}%) |\n`;
   content += `| Success Rate | ${successRate}% |\n\n`;
 
   if (report.completedSteps.length > 0) {
-    content += `## ✅ Completed Steps\n\n`;
+    content += `## Completed Steps\n\n`;
     for (const step of report.completedSteps) {
-      content += `- ✓ ${step}\n`;
+      content += `- [x] ${step}\n`;
     }
     content += `\n`;
   }
 
   if (report.failedSteps.length > 0) {
-    content += `## ❌ Failed Steps (${report.failedSteps.length})\n\n`;
+    content += `## Failed Steps (${report.failedSteps.length})\n\n`;
 
     // Group errors by category
     const errorsByCategory = new Map<string, StepError[]>();
@@ -601,24 +634,24 @@ async function generateErrorReport(report: GenerationReport, outputDir: string):
       content += `**Time:** ${new Date(stepError.timestamp).toLocaleString()}\n\n`;
       content += `**Error Message:**\n\`\`\`\n${stepError.error}\n\`\`\`\n\n`;
 
-      content += `**💡 Recommended Solutions:**\n\n`;
+      content += `**Recommended Solutions:**\n\n`;
       for (const solution of solutions) {
         content += `- ${solution}\n`;
       }
       content += `\n`;
 
       if (stepError.details?.stack) {
-        content += `<details>\n<summary>📋 Full Stack Trace</summary>\n\n\`\`\`\n${stepError.details.stack}\n\`\`\`\n</details>\n\n`;
+        content += `<details>\n<summary>Full Stack Trace</summary>\n\n\`\`\`\n${stepError.details.stack}\n\`\`\`\n</details>\n\n`;
       }
 
       content += `---\n\n`;
     }
   }
 
-  content += `## 🎯 Next Steps\n\n`;
+  content += `## Next Steps\n\n`;
 
   if (report.failedSteps.length === report.totalSteps) {
-    content += `### ⚠️ Critical: All Steps Failed\n\n`;
+    content += `### Critical: All Steps Failed\n\n`;
     content += `This indicates a fundamental issue that needs immediate attention:\n\n`;
     content += `1. **Verify API Credentials**\n`;
     content += `   \`\`\`bash\n`;
@@ -639,7 +672,7 @@ async function generateErrorReport(report: GenerationReport, outputDir: string):
     content += `   npx codearchdoc generate --provider gemini\n`;
     content += `   \`\`\`\n\n`;
   } else if (report.failedSteps.length > 0) {
-    content += `### 💡 Partial Success - Recovery Options\n\n`;
+    content += `### Partial Success - Recovery Options\n\n`;
     content += `Good news: ${report.completedSteps.length} step(s) completed successfully!\n\n`;
     content += `**Option 1: Retry Failed Steps Only**\n\`\`\`bash\n`;
 
@@ -668,12 +701,12 @@ async function generateErrorReport(report: GenerationReport, outputDir: string):
     content += `Check the generated files in your output directory for the completed sections.\n\n`;
   }
 
-  content += `## 📚 Additional Resources\n\n`;
+  content += `## Additional Resources\n\n`;
   content += `- **Documentation**: [README.md](../README.md)\n`;
   content += `- **Configuration**: Review your \`.codearchdoc.yml\` settings\n`;
   content += `- **Support**: Open an issue with this error report\n\n`;
 
-  content += `## 🔍 Diagnostic Information\n\n`;
+  content += `## Diagnostic Information\n\n`;
   content += `If you need to report this issue, include the following:\n\n`;
   content += `\`\`\`json\n`;
   content += JSON.stringify(

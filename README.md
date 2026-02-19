@@ -1,6 +1,6 @@
 # CodeArchDoc
 
-> AI-powered automatic code documentation generator with C4 architecture model, class diagrams, and more.
+> AI-powered automatic code documentation generator with C4 architecture model, class diagrams, block diagrams, and EventCatalog integration.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-green.svg)](https://nodejs.org)
@@ -12,14 +12,16 @@
 
 ## What is CodeArchDoc?
 
-CodeArchDoc is an open-source CLI tool that analyzes any codebase and automatically generates comprehensive architectural documentation using AI. It supports multiple AI providers (Claude, OpenAI, DeepSeek, Gemini) and produces detailed documentation with Mermaid diagrams.
+CodeArchDoc is an open-source CLI tool that analyzes any codebase and automatically generates comprehensive architectural documentation using AI. It supports multiple AI providers (Claude, OpenAI, DeepSeek, Gemini) and produces detailed documentation in multiple diagram formats (Mermaid, PlantUML, Draw.io).
 
 ### What it generates
 
 - **C4 Model** (all 4 levels) — Context, Container, Component, and Code diagrams
 - **Class Diagrams** — entity relationships, inheritance, composition
+- **Block Diagrams** — high-level system architecture overview (NEW!)
 - **Module Overview** — purpose, responsibilities, and dependencies for all modules
 - **Technical Glossary** — key terms and concepts of the project
+- **EventCatalog** — automatic detection and documentation of event-driven architectures (NEW!)
 
 ### Performance
 
@@ -57,7 +59,37 @@ codearchdoc generate --full
 # Generate only specific documentation
 codearchdoc generate --only c4
 codearchdoc generate --only classes
+codearchdoc generate --only blocks
 codearchdoc generate --only modules
+
+# Generate with different diagram formats
+codearchdoc generate --format=plantuml
+codearchdoc generate --format=drawio
+codearchdoc generate --format=mermaid  # default
+```
+
+### Generate EventCatalog (NEW!)
+
+For event-driven architectures, automatically detect and document events, publishers, and subscribers:
+
+```bash
+# Generate EventCatalog documentation
+codearchdoc eventcatalog
+
+# Filter by domain
+codearchdoc eventcatalog --domain authentication
+
+# Skip schema generation
+codearchdoc eventcatalog --no-schemas
+
+# Custom version
+codearchdoc eventcatalog --version 2.0.0
+
+# Scan every subdirectory as a separate project and merge into one catalog
+codearchdoc eventcatalog --allprojects
+
+# Control how many AI calls run in parallel (default: 3)
+codearchdoc eventcatalog --allprojects --concurrency 5
 ```
 
 ## Commands
@@ -67,7 +99,11 @@ codearchdoc generate --only modules
 | `codearchdoc init` | Interactive setup wizard |
 | `codearchdoc generate` | Generate/update documentation (smart diff) |
 | `codearchdoc generate --full` | Force full regeneration |
-| `codearchdoc generate --only <type>` | Generate specific doc type (c4, classes, modules) |
+| `codearchdoc generate --only <type>` | Generate specific doc type (c4, classes, blocks, modules) |
+| `codearchdoc generate --format <format>` | Choose diagram format (mermaid, plantuml, drawio) |
+| `codearchdoc eventcatalog` | Generate EventCatalog for event-driven architectures |
+| `codearchdoc eventcatalog --allprojects` | Scan every subdirectory as a project and merge into one catalog |
+| `codearchdoc eventcatalog --allprojects --concurrency <n>` | Same, with N parallel AI calls (default: 3) |
 | `codearchdoc status` | Show what changed since last generation |
 | `codearchdoc cost-estimate` | Estimate token usage and cost before running |
 | `codearchdoc config set <key> <value>` | Update configuration |
@@ -82,7 +118,7 @@ CodeArchDoc uses a `.codearchdoc.yml` file in your project root:
 provider: claude                    # claude | openai | deepseek | gemini
 apiKey: ${CODEARCHDOC_API_KEY}      # reads from environment variable
 model: claude-sonnet-4-5-20250929   # model to use
-diagramFormat: mermaid              # mermaid (plantuml coming soon)
+diagramFormat: mermaid              # mermaid | plantuml | drawio
 language: en-US                     # en-US | pt-BR
 outputDir: docs                     # output directory
 maxTokens: 100000                   # max tokens per execution
@@ -187,6 +223,110 @@ The error report includes actionable solutions like:
 npx codearchdoc generate --only c4
 npx codearchdoc generate --only classes
 ```
+
+## New Features
+
+### Multi-Format Diagram Support
+
+Generate diagrams in your preferred format:
+
+- **Mermaid** (`.md`) - Default, works great in GitHub/GitLab
+- **PlantUML** (`.puml`) - Open in IDEs with PlantUML plugins
+- **Draw.io** (`.drawio`) - Open in draw.io desktop or web app
+
+```bash
+# Generate with PlantUML
+codearchdoc generate --format=plantuml
+
+# Generate with Draw.io
+codearchdoc generate --format=drawio
+
+# Override config file format
+codearchdoc generate --format=mermaid
+```
+
+### Block Diagrams
+
+High-level system architecture diagrams showing:
+- 3-10 major subsystems
+- External dependencies (databases, APIs, services)
+- Data flow directions
+- Technology stack labels
+
+```bash
+# Generate only block diagram
+codearchdoc generate --only blocks
+
+# Generate all docs including block diagram
+codearchdoc generate
+```
+
+### EventCatalog Integration
+
+For event-driven architectures, automatically detect and document:
+
+- **Events**: UserCreated, OrderPlaced, PaymentProcessed, etc.
+- **Publishers/Producers**: Services that emit events
+- **Subscribers/Consumers**: Services that handle events
+- **Schemas**: JSON Schema for event payloads
+- **Domains**: Logical groupings of services and events
+
+```bash
+# Detect and document all events
+codearchdoc eventcatalog
+
+# Filter by domain
+codearchdoc eventcatalog --domain authentication
+
+# View in EventCatalog UI
+cd docs/eventcatalog
+npx @eventcatalog/eventcatalog dev
+# Open http://localhost:3000
+```
+
+**What it detects:**
+- Class names with: Event, Message, Command, Query, Notification
+- Methods: emit(), publish(), send(), subscribe(), on()
+- Decorators: @Event, @EventHandler, @Subscribe
+- Framework patterns: EventEmitter, Kafka, RabbitMQ, etc.
+
+### Multi-Project EventCatalog (`--allprojects`)
+
+When run from a monorepo or workspace root, `--allprojects` scans every immediate subdirectory as a separate project and merges all results into a single unified EventCatalog:
+
+```bash
+# From the monorepo root
+codearchdoc eventcatalog --allprojects
+
+# With 5 parallel AI calls for faster processing
+codearchdoc eventcatalog --allprojects --concurrency 5
+```
+
+**How it works:**
+
+```
+monorepo-root/
+├── service-orders/     ← scanned as "service-orders"
+├── service-payments/   ← scanned as "service-payments"
+├── service-auth/       ← scanned as "service-auth"
+└── docs/
+    └── eventcatalog/   ← single merged catalog
+        ├── events/
+        │   ├── service-orders_OrderCreated/
+        │   ├── service-payments_PaymentProcessed/
+        │   └── service-auth_UserLoggedIn/
+        ├── services/
+        └── domains/
+```
+
+Each project is analyzed independently so its code context stays within the AI token limit. Event/service/domain IDs are automatically prefixed with the project folder name (e.g., `service-orders_OrderCreated`) to prevent collisions in the merged catalog.
+
+The pipeline runs in two phases for maximum performance:
+
+1. **Phase 1 — Scan (fully parallel):** All projects are scanned and chunked simultaneously. Pure disk I/O, no API rate limits involved.
+2. **Phase 2 — AI analysis (concurrency-controlled):** AI calls run `--concurrency` at a time (default 3), balancing speed against provider rate limits.
+
+Projects with no scannable files or failed AI calls are skipped with a warning — they never abort the entire run.
 
 ## Git Hooks (Optional)
 

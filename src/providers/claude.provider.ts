@@ -60,4 +60,43 @@ export class ClaudeProvider implements AIProvider {
 
     return '';
   }
+
+  async analyzeJson(prompt: string, context: string): Promise<string> {
+    const safetyMargin = 1000;
+
+    let finalPrompt = prompt;
+    const promptTokens = estimateTokens(prompt);
+    if (promptTokens > ClaudeProvider.MAX_INPUT_TOKENS - safetyMargin) {
+      finalPrompt = truncateToTokenLimit(prompt, ClaudeProvider.MAX_INPUT_TOKENS - safetyMargin);
+    }
+
+    const usedTokens = estimateTokens(finalPrompt);
+    const availableForContext = ClaudeProvider.MAX_INPUT_TOKENS - usedTokens - safetyMargin;
+
+    let fullPrompt: string;
+    if (context && availableForContext > 500) {
+      const truncatedContext = truncateToTokenLimit(context, availableForContext);
+      fullPrompt = `${finalPrompt}\n\n${truncatedContext}`;
+    } else {
+      fullPrompt = finalPrompt;
+    }
+
+    // Use assistant prefill with "{" to force JSON output from Claude
+    const message = await this.client.messages.create({
+      model: this.model,
+      max_tokens: Math.min(this.maxTokens, 8192),
+      messages: [
+        { role: 'user', content: fullPrompt },
+        { role: 'assistant', content: '{' },
+      ],
+    });
+
+    const block = message.content[0];
+    if (block && block.type === 'text') {
+      // The prefill "{" is not included in the response, so we prepend it
+      return '{' + block.text;
+    }
+
+    return '';
+  }
 }

@@ -9,7 +9,7 @@ export async function statusCommand(): Promise<void> {
   const config = await loadConfig(projectRoot);
   const outputDir = join(projectRoot, config.outputDir);
 
-  console.log('\n📊  CodeArchDoc Status\n');
+  console.log('\nCodeArchDoc Status\n');
   console.log(`   Provider: ${config.provider}`);
   console.log(`   Model: ${config.model}`);
   console.log(`   Output: ${config.outputDir}/`);
@@ -20,7 +20,7 @@ export async function statusCommand(): Promise<void> {
   const cache = await readCache(outputDir);
 
   if (!cache.lastRun) {
-    console.log('\n   ⚠  No previous generation found. Run "codearchdoc generate" to start.\n');
+    console.log('\n   [WARN] No previous generation found. Run "codearchdoc generate" to start.\n');
     return;
   }
 
@@ -29,14 +29,14 @@ export async function statusCommand(): Promise<void> {
   const diff = await diffFiles(scanResult.files, cache);
 
   if (diff.changed.length === 0 && diff.added.length === 0 && diff.removed.length === 0) {
-    console.log('\n   ✅  Documentation is up to date.\n');
+    console.log('\n   [OK] Documentation is up to date.\n');
     return;
   }
 
   console.log('\n   Changes detected:\n');
 
   if (diff.added.length > 0) {
-    console.log(`   ➕  New files (${diff.added.length}):`);
+    console.log(`   [+] New files (${diff.added.length}):`);
     for (const file of diff.added.slice(0, 10)) {
       console.log(`      ${file.relativePath}`);
     }
@@ -46,7 +46,7 @@ export async function statusCommand(): Promise<void> {
   }
 
   if (diff.changed.length > 0) {
-    console.log(`   ✏️   Modified files (${diff.changed.length}):`);
+    console.log(`   [~] Modified files (${diff.changed.length}):`);
     for (const file of diff.changed.slice(0, 10)) {
       console.log(`      ${file.relativePath}`);
     }
@@ -56,7 +56,7 @@ export async function statusCommand(): Promise<void> {
   }
 
   if (diff.removed.length > 0) {
-    console.log(`   ➖  Removed files (${diff.removed.length}):`);
+    console.log(`   [-] Removed files (${diff.removed.length}):`);
     for (const file of diff.removed.slice(0, 10)) {
       console.log(`      ${file}`);
     }

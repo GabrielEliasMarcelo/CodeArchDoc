@@ -11,7 +11,7 @@ export async function costEstimateCommand(options: CLIFlags): Promise<void> {
   const config = await loadConfig(projectRoot, options);
   const outputDir = join(projectRoot, config.outputDir);
 
-  console.log('\n💰  Cost Estimate\n');
+  console.log('\nCost Estimate\n');
 
   const scanResult = await scanCodebase(projectRoot, config);
   const cache = await readCache(outputDir);

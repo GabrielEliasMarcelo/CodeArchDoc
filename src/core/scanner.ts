@@ -25,7 +25,8 @@ export async function scanCodebase(
   config: Config,
 ): Promise<ScanResult> {
   const ignoreFilePatterns = await loadIgnoreFile(projectRoot);
-  const ignorePatterns = [...config.ignore, ...ignoreFilePatterns];
+  // Always exclude the outputDir so the scanner never walks into generated output
+  const ignorePatterns = [...config.ignore, ...ignoreFilePatterns, config.outputDir];
 
   const files = await buildFileTree(projectRoot, ignorePatterns, config.maxFileSize);
 
